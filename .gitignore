@@ -1,0 +1,7 @@
+*.apk
+*.jks
+*.keystore
+.env
+.env.*
+local.properties
+*.idsig
