@@ -5,8 +5,9 @@ Androidアプリ DRACLOCK 1.1（`jp.co.yuzusoft.draclock`）向けの互換性�
 ## 修正内容
 
 - メイン画面に「設定」ボタンを追加し、既存の設定一覧を開けるようにしました。
-- キャラ・衣装・表情・背景を変更した後、メイン画面の表示を再読込します。
+- キャラ・衣装・表情・背景を変更した後、メイン画面を再生成して表示を更新します。SurfaceView のコールバックを直接呼び出さないため、切替時に描画状態が壊れる問題を避けます。
 - アプリをリサイズ可能にし、縦向き固定を解除しました。縦長スマートフォン、タブレット、折りたたみ端末の画面比率に合わせて表示できます。
+- 全画面の没入型表示を適用し、ナビゲーションバーが通常時の表示領域を占めないようにしました。端からスワイプすると一時表示されます。
 
 `maxAspectRatio` は画面比率の上限を設定する属性で、リサイズ可能なアプリでは無視されます。このmodでは比率の上限を設けず、リサイズ可能にしています。
 
@@ -20,4 +21,4 @@ Androidアプリ DRACLOCK 1.1（`jp.co.yuzusoft.draclock`）向けの互換性�
 
 ## ソース
 
-`src/main/java/jp/co/yuzusoft/draclock/activity/PatchedMainActivity.java` に画面ボタンと表示更新の追加処理があります。元アプリのコンパイル済みコード、Androidリソース、画像・音声素材はGitリポジトリに含めていません。
+`src/main/java/jp/co/yuzusoft/draclock/activity/PatchedMainActivity.java` と `src/main/java/jp/co/yuzusoft/draclock/application/FullScreenApplication.java` に画面ボタン、画面更新、没入型表示の追加処理があります。元アプリのコンパイル済みコード、Androidリソース、画像・音声素材はGitリポジトリに含めていません。

@@ -5,12 +5,11 @@ import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.view.Gravity;
-import android.view.SurfaceHolder;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 import jp.co.yuzusoft.draclock.activity.menu.SettingListActivity;
-import jp.co.yuzusoft.draclock.component.CharacterSurfaceView;
+import jp.co.yuzusoft.draclock.application.FullScreenApplication;
 import jp.co.yuzusoft.draclock.prefernce.AppPrefernce;
 
 /** Adds a visible settings entry and refreshes the live surface after saved changes. */
@@ -25,12 +24,14 @@ public final class PatchedMainActivity extends MainActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        FullScreenApplication.hideSystemBars(this);
         addSettingsButton();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        FullScreenApplication.hideSystemBars(this);
         int character = AppPrefernce.getCharacterType(this);
         int costume = AppPrefernce.getCostumeType(this);
         int expression = AppPrefernce.getExpressionType(this);
@@ -48,7 +49,28 @@ public final class PatchedMainActivity extends MainActivity {
         shownGalleryBackground = galleryBackground;
         hasSavedSnapshot = true;
 
-        if (changed) refreshSurfaceFromPreferences();
+        if (changed) refreshMainActivity();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) FullScreenApplication.hideSystemBars(this);
+    }
+
+    private void refreshMainActivity() {
+        // Recreate the view hierarchy and let Android deliver Surface callbacks in order.
+        if (android.os.Build.VERSION.SDK_INT >= 11) {
+            try {
+                android.app.Activity.class.getMethod("recreate").invoke(this);
+                return;
+            } catch (Exception ignored) {
+                // Fall through to a fresh activity instance on older Android releases.
+            }
+        }
+        Intent intent = new Intent(this, PatchedMainActivity.class);
+        startActivity(intent);
+        finish();
     }
 
     private void addSettingsButton() {
@@ -78,15 +100,6 @@ public final class PatchedMainActivity extends MainActivity {
             }
         });
         addContentView(button, params);
-    }
-
-    private void refreshSurfaceFromPreferences() {
-        View view = findViewById(0x7f0b000d);
-        if (view instanceof CharacterSurfaceView) {
-            CharacterSurfaceView surface = (CharacterSurfaceView) view;
-            SurfaceHolder holder = surface.getHolder();
-            surface.surfaceChanged(holder, 0, surface.getWidth(), surface.getHeight());
-        }
     }
 
     private int dp(int value) {
