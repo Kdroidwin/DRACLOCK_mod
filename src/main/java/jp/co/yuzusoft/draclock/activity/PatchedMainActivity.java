@@ -6,9 +6,15 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
+import android.view.SurfaceView;
 import android.view.View;
+import android.view.Window;
 import android.widget.FrameLayout;
 import android.widget.TextView;
+import java.lang.reflect.Field;
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import jp.co.yuzusoft.draclock.activity.menu.SettingListActivity;
 import jp.co.yuzusoft.draclock.prefernce.AppPrefernce;
 
@@ -16,6 +22,7 @@ import jp.co.yuzusoft.draclock.prefernce.AppPrefernce;
 public final class PatchedMainActivity extends MainActivity {
     private static final int SYSTEM_UI_FLAGS = 0x0100 | 0x0200 | 0x0400 | 0x0004 | 0x0002 | 0x1000;
     private boolean hasSavedSnapshot;
+    private boolean surfaceSizeApplied;
     private int shownCharacter;
     private int shownCostume;
     private int shownExpression;
@@ -24,8 +31,11 @@ public final class PatchedMainActivity extends MainActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // Set edge-to-edge before MainActivity inflates its SurfaceView and reads display metrics.
+        applyImmersiveFullscreen();
         super.onCreate(savedInstanceState);
         applyImmersiveFullscreen();
+        installSurfaceSizingListener();
         addSettingsButton();
     }
 
@@ -63,12 +73,87 @@ public final class PatchedMainActivity extends MainActivity {
         if (Build.VERSION.SDK_INT < 11) return;
         int flags = SYSTEM_UI_FLAGS;
         if (Build.VERSION.SDK_INT < 19) flags &= ~0x1000;
-        View decor = getWindow().getDecorView();
+        Window window = getWindow();
+        if (Build.VERSION.SDK_INT >= 21) {
+            window.addFlags(0x80000000);
+            window.clearFlags(0x08000000);
+            invokeWindowMethod(window, "setNavigationBarColor", Integer.valueOf(0));
+        }
+        if (Build.VERSION.SDK_INT >= 29) {
+            invokeWindowMethod(window, "setNavigationBarContrastEnforced", Boolean.FALSE);
+        }
+        View decor = window.getDecorView();
         try {
             View.class.getMethod("setSystemUiVisibility", Integer.TYPE)
                     .invoke(decor, Integer.valueOf(flags));
         } catch (Exception ignored) {
             // Older Android versions do not support immersive system UI flags.
+        }
+    }
+
+    private void invokeWindowMethod(Window window, String name, Object value) {
+        try {
+            Class<?> parameter = value instanceof Integer ? Integer.TYPE : Boolean.TYPE;
+            Window.class.getMethod(name, parameter).invoke(window, value);
+        } catch (Exception ignored) {
+            // These transparent navigation bar APIs are only available on newer Android.
+        }
+    }
+
+    private void installSurfaceSizingListener() {
+        if (Build.VERSION.SDK_INT < 11) return;
+        final View surface = findViewById(0x7f0b000d);
+        if (!(surface instanceof SurfaceView)) return;
+        try {
+            final Class<?> listenerType = Class.forName("android.view.View$OnLayoutChangeListener");
+            Object listener = Proxy.newProxyInstance(getClassLoader(), new Class<?>[] { listenerType },
+                    new InvocationHandler() {
+                        @Override
+                        public Object invoke(Object proxy, Method method, Object[] args) {
+                            String name = method.getName();
+                            if ("hashCode".equals(name)) {
+                                return Integer.valueOf(System.identityHashCode(proxy));
+                            }
+                            if ("equals".equals(name)) {
+                                return Boolean.valueOf(proxy == (args == null ? null : args[0]));
+                            }
+                            if ("toString".equals(name)) return "DRACLOCK surface size listener";
+                            if (!"onLayoutChange".equals(name) || args == null || args.length < 5) return null;
+
+                            int width = ((Integer) args[3]).intValue() - ((Integer) args[1]).intValue();
+                            int height = ((Integer) args[4]).intValue() - ((Integer) args[2]).intValue();
+                            if (width > 0 && height > 0) {
+                                boolean dimensionsChanged = updateSurfaceDimensions(surface, width, height);
+                                if (dimensionsChanged || !surfaceSizeApplied) {
+                                    try {
+                                        ((SurfaceView) surface).getHolder().setFixedSize(width, height);
+                                        surfaceSizeApplied = true;
+                                    } catch (RuntimeException ignored) {
+                                        // SurfaceHolder rejects size changes before a valid surface is ready.
+                                    }
+                                }
+                            }
+                            return null;
+                        }
+                    });
+            View.class.getMethod("addOnLayoutChangeListener", listenerType).invoke(surface, listener);
+        } catch (Exception ignored) {
+            // Immersive flags still provide the normal layout if this API is unavailable.
+        }
+    }
+
+    private boolean updateSurfaceDimensions(View surface, int width, int height) {
+        try {
+            Field widthField = surface.getClass().getDeclaredField("displayWidth");
+            Field heightField = surface.getClass().getDeclaredField("displayHeight");
+            widthField.setAccessible(true);
+            heightField.setAccessible(true);
+            if (widthField.getInt(surface) == width && heightField.getInt(surface) == height) return false;
+            widthField.setInt(surface, width);
+            heightField.setInt(surface, height);
+            return true;
+        } catch (Exception ignored) {
+            return false;
         }
     }
 
