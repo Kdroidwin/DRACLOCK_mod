@@ -3,17 +3,18 @@ package jp.co.yuzusoft.draclock.activity;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 import jp.co.yuzusoft.draclock.activity.menu.SettingListActivity;
-import jp.co.yuzusoft.draclock.application.FullScreenApplication;
 import jp.co.yuzusoft.draclock.prefernce.AppPrefernce;
 
 /** Adds a visible settings entry and refreshes the live surface after saved changes. */
 public final class PatchedMainActivity extends MainActivity {
+    private static final int SYSTEM_UI_FLAGS = 0x0100 | 0x0200 | 0x0400 | 0x0004 | 0x0002 | 0x1000;
     private boolean hasSavedSnapshot;
     private int shownCharacter;
     private int shownCostume;
@@ -24,14 +25,14 @@ public final class PatchedMainActivity extends MainActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        FullScreenApplication.hideSystemBars(this);
+        applyImmersiveFullscreen();
         addSettingsButton();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        FullScreenApplication.hideSystemBars(this);
+        applyImmersiveFullscreen();
         int character = AppPrefernce.getCharacterType(this);
         int costume = AppPrefernce.getCostumeType(this);
         int expression = AppPrefernce.getExpressionType(this);
@@ -55,7 +56,20 @@ public final class PatchedMainActivity extends MainActivity {
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus) FullScreenApplication.hideSystemBars(this);
+        if (hasFocus) applyImmersiveFullscreen();
+    }
+
+    private void applyImmersiveFullscreen() {
+        if (Build.VERSION.SDK_INT < 11) return;
+        int flags = SYSTEM_UI_FLAGS;
+        if (Build.VERSION.SDK_INT < 19) flags &= ~0x1000;
+        View decor = getWindow().getDecorView();
+        try {
+            View.class.getMethod("setSystemUiVisibility", Integer.TYPE)
+                    .invoke(decor, Integer.valueOf(flags));
+        } catch (Exception ignored) {
+            // Older Android versions do not support immersive system UI flags.
+        }
     }
 
     private void refreshMainActivity() {
